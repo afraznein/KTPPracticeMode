@@ -1,6 +1,6 @@
 # KTP Practice Mode
 
-**Version 1.4.9** - Practice mode plugin for Day of Defeat servers
+**Version 1.4.10** - Practice mode plugin for Day of Defeat servers
 
 An AMX Mod X plugin that provides a practice mode with infinite grenades, extended timelimit, noclip, and automatic cleanup when the server empties or a match starts.
 
@@ -120,7 +120,7 @@ fleet-wide `amx_ktp_versions` rcon (ADMIN_RCON) via the shared
 
 ### Infinite Grenades
 - Hooks the `dod_grenade_explosion` forward from DODX module
-- When a grenade explodes, gives the same grenade type back via `dodx_give_grenade()`
+- When a grenade explodes, gives the thrower their own team's grenade back via `dodx_give_grenade()` — the same team/class rule as `.grenade`, not the type of the projectile, so throwing back an enemy grenade refills your own (1.4.10+)
 - Works for all grenade types (hand, stick, Mills bomb)
 
 ### Grenade Spawn
@@ -140,7 +140,7 @@ fleet-wide `amx_ktp_versions` rcon (ADMIN_RCON) via the shared
 - Automatic: When server empties (checked every 5 seconds)
 - Automatic: When a match starts (pre-start phase detected)
 - On map change: Cleans up and announces on new map
-- Restores original `mp_timelimit` and sets `sv_cheats 0`
+- Restores original `mp_timelimit` (saved as a float, so 22.5 comes back as 22.5) and sets `sv_cheats 0`
 - Resets hostname and disables noclip for all players
 
 ---
@@ -149,6 +149,7 @@ fleet-wide `amx_ktp_versions` rcon (ADMIN_RCON) via the shared
 
 - Practice mode state tracked via `g_bPracticeMode` global
 - Base hostname cached 1s after `plugin_cfg` (server configs run later), stripping any existing suffixes; read fresh if the cache is still empty
+- Hostname is written with `set_cvar_string`, not `server_cmd` + `server_exec`
 - Player noclip states tracked in `g_bPlayerNoclip[33]` array
 - Empty server check excludes bots and HLTV
 

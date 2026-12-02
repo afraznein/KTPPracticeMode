@@ -1,9 +1,9 @@
-/* KTP Practice Mode v1.4.9
+/* KTP Practice Mode v1.4.10
  * Server practice mode with infinite grenades, extended timelimit, and noclip
  *
  * AUTHOR: Nein_
- * VERSION: 1.4.9
- * DATE: 2026-08-15
+ * VERSION: 1.4.10
+ * DATE: 2026-12-02
  *
  * ========== FEATURES ==========
  * - Infinite grenades (refill on explosion)
@@ -30,6 +30,16 @@
  *   fine and treats "match active" as false (standalone practice server)
  *
  * ========== CHANGELOG ==========
+ *
+ * v1.4.10 (2026-12-02) - Own-team refill, float timelimit, hostname via cvar
+ *     * FIXED: the refill gave back the thrown projectile's type, so throwing
+ *       back an enemy grenade left the player holding the enemy's grenade. It
+ *       now uses the player's team and class, as .grenade does.
+ *     * FIXED: mp_timelimit was saved and restored as an integer, so 22.5 came
+ *       back as 22. Saved as a float; -1.0 is the "never saved" sentinel.
+ *     * CHANGED: the hostname is set with set_cvar_string instead of
+ *       server_cmd + server_exec, which flushed the whole command buffer from
+ *       inside a chat handler and broke on a hostname containing a quote.
  *
  * v1.4.9 (2026-08-15) - Drop the manual AmmoX; the DLL emits its own
  *     * FIXED: the manual AmmoX was only ever needed because DODX wrote
@@ -187,14 +197,14 @@ native ktp_is_match_active();
 // must state one, or it inherits whatever the last author assumed.
 enum PracExitReason { PRAC_EXIT_COMMAND, PRAC_EXIT_EMPTY, PRAC_EXIT_MATCH };
 
-#define PLUGIN_VERSION "1.4.9"
+#define PLUGIN_VERSION "1.4.10"
 #define PLUGIN_AUTHOR  "Nein_"
 
 // Practice mode state
 new bool:g_bPracticeMode = false;
 new bool:g_bMatchHandlerPresent = true;  // false = ktp_is_match_active unresolved at load
 new g_szBaseHostname[128];
-new g_iPreviousTimelimit = -1;  // -1 = never saved; 0 is a legitimate saved value (no timelimit)
+new Float:g_fPreviousTimelimit = -1.0;  // negative = never saved; 0 is a legitimate saved value (no timelimit)
 
 // Noclip tracking
 new bool:g_bPlayerNoclip[33];
@@ -307,10 +317,10 @@ public plugin_init() {
         // globals persist across map changes in extension mode, so the
         // saved value is still valid here (it does NOT survive a full
         // server restart, but the nightly restart re-execs configs anyway).
-        // -1 sentinel = never saved; 0 is a legitimate value to restore.
-        if (g_iPreviousTimelimit >= 0) {
-            set_cvar_num("mp_timelimit", g_iPreviousTimelimit);
-            log_amx("[KTPPracticeMode] mp_timelimit restored to %d (map-change exit)", g_iPreviousTimelimit);
+        // Negative sentinel = never saved; 0 is a legitimate value to restore.
+        if (g_fPreviousTimelimit >= 0.0) {
+            set_cvar_float("mp_timelimit", g_fPreviousTimelimit);
+            log_amx("[KTPPracticeMode] mp_timelimit restored to %.2f (map-change exit)", g_fPreviousTimelimit);
         }
 
         // Schedule hostname restoration AFTER plugin_cfg + server configs have run (1.5s)
@@ -341,8 +351,7 @@ public task_restore_hostname_after_mapchange() {
     // then push the cleaned name — this used to duplicate the read+strip.
     task_refresh_hostname_after_config();
 
-    server_cmd("hostname ^"%s^"", g_szBaseHostname);
-    server_exec();
+    set_cvar_string("hostname", g_szBaseHostname);
     log_amx("[KTPPracticeMode] Hostname restored to: %s", g_szBaseHostname);
 }
 
@@ -375,16 +384,22 @@ public dod_grenade_explosion(id, Float:pos[3], wpnid) {
     if (!is_user_connected(id) || !is_user_alive(id))
         return;
 
-    // Refill grenade: give weapon entity (in case slot was removed) then set ammo.
-    // The HUD follows on its own -- dodx_set_grenade_ammo writes m_rgAmmo alone,
-    // so the DLL's SendAmmoUpdate emits AmmoX for the slot it actually wrote.
-    new give_ret = dodx_give_grenade(id, wpnid);
-    new setammo_ret = dodx_set_grenade_ammo(id, wpnid, 1);
+    // Refill the player's own grenade type, not wpnid: a thrown-back enemy
+    // grenade would otherwise hand the player the enemy's grenade.
+    new refill = player_grenade_type(id);
+    if (!refill)
+        return;
+
+    // Give weapon entity (in case slot was removed) then set ammo. The HUD
+    // follows on its own -- dodx_set_grenade_ammo writes m_rgAmmo alone, so the
+    // DLL's SendAmmoUpdate emits AmmoX for the slot it actually wrote.
+    new give_ret = dodx_give_grenade(id, refill);
+    new setammo_ret = dodx_set_grenade_ammo(id, refill, 1);
 
     // Log only when a refill step fails
     if (!give_ret || !setammo_ret) {
-        log_amx("[KTPPracticeMode] refill FAILED: id=%d wpnid=%d give=%d setammo=%d",
-            id, wpnid, give_ret, setammo_ret);
+        log_amx("[KTPPracticeMode] refill FAILED: id=%d wpnid=%d refill=%d give=%d setammo=%d",
+            id, wpnid, refill, give_ret, setammo_ret);
     }
 }
 
@@ -410,7 +425,7 @@ public cmd_practice(id) {
     update_hostname();
 
     // Save current timelimit
-    g_iPreviousTimelimit = get_cvar_num("mp_timelimit");
+    g_fPreviousTimelimit = get_cvar_float("mp_timelimit");
 
     // Set practice mode cvars
     set_cvar_num("mp_timelimit", 99);
@@ -488,19 +503,9 @@ public cmd_grenade(id) {
         return PLUGIN_HANDLED;
     }
 
-    // Determine grenade type. DoD has only teams 1/2 — British play on the
-    // Allies side as classes 21-25 (the old team==3 branch was dead code, so
-    // British always got the US frag). Same class-range rule as
-    // KTPGrenadeLoadout.
     new team = get_user_team(id);
-    new wpnid;
-
-    if (team == 2) {
-        wpnid = DODW_STICKGRENADE;
-    } else if (team == 1) {
-        new class = dod_get_user_class(id);
-        wpnid = (class >= 21 && class <= 25) ? DODW_MILLS_BOMB : DODW_HANDGRENADE;
-    } else {
+    new wpnid = player_grenade_type(id);
+    if (!wpnid) {
         client_print(id, print_chat, "[KTP] You must be on a team to get a grenade.");
         return PLUGIN_HANDLED;
     }
@@ -572,8 +577,8 @@ exit_practice_mode(id, PracExitReason:reason) {
 
     // Restore cvars (-1 sentinel = never saved; symmetric with the
     // map-change exit path)
-    if (g_iPreviousTimelimit >= 0)
-        set_cvar_num("mp_timelimit", g_iPreviousTimelimit);
+    if (g_fPreviousTimelimit >= 0.0)
+        set_cvar_float("mp_timelimit", g_fPreviousTimelimit);
     set_cvar_num("sv_cheats", 0);
 
     // Reset noclip for every alive player, not just tracked ones — sv_cheats
@@ -683,9 +688,21 @@ update_hostname() {
         copy(hostname, charsmax(hostname), g_szBaseHostname);
     }
 
-    server_cmd("hostname ^"%s^"", hostname);
-    server_exec();
+    set_cvar_string("hostname", hostname);
     log_amx("[KTPPracticeMode] Hostname updated: %s", hostname);
+}
+
+// DoD has only teams 1/2; British play on the Allies side as classes 21-25.
+// Same class-range rule as KTPGrenadeLoadout. 0 = not on a team.
+player_grenade_type(id) {
+    switch (get_user_team(id)) {
+        case 2: return DODW_STICKGRENADE;
+        case 1: {
+            new class = dod_get_user_class(id);
+            return (class >= 21 && class <= 25) ? DODW_MILLS_BOMB : DODW_HANDGRENADE;
+        }
+    }
+    return 0;
 }
 
 // Strip match state suffixes from hostname to get base name
