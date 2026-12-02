@@ -6,6 +6,27 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.4.10] - 2026-12-02
+
+### Fixed
+- **The refill gave back the thrown projectile's type.** `dod_grenade_explosion`
+  reports the projectile's weapon id, so an Allied player who threw back a live
+  stick grenade was refilled with a `weapon_stickgrenade`. The refill now picks the
+  type from the player's team and class, the same rule `.grenade` uses (now a
+  shared `player_grenade_type()`), and ignores `wpnid`. The failure log carries both.
+- **`mp_timelimit` was round-tripped through an integer**, so `22.5` came back as
+  `22` on `.endpractice` and on the empty-server exit. It is saved and restored with
+  `get_cvar_float` / `set_cvar_float`; a negative value is the "never saved" sentinel.
+
+### Changed
+- **The hostname is set with `set_cvar_string`.** It used `server_cmd` +
+  `server_exec()`, which ran everything queued in the command buffer from inside the
+  `.practice` chat handler, and broke the quoting on a hostname containing `"`.
+
+### Build
+- `compile.sh` builds in a private `mktemp -d` directory, removed on exit, instead of
+  the fixed `/tmp/ktpbuild_practice`.
+
 ## [1.4.9] - 2026-08-15
 
 ### Fixed
