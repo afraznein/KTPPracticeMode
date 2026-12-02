@@ -179,4 +179,4 @@ GPL-3.0 — see [LICENSE](LICENSE).
 
 - [KTPAMXX](https://github.com/afraznein/KTPAMXX) - Custom AMX Mod X fork with DODX grenade natives
 - [KTPMatchHandler](https://github.com/afraznein/KTPMatchHandler) - Competitive match management
-- [KTPGrenadeLoadout](https://github.com/afraznein/KTPGrenadeLoadout) - Per-class grenade configuration
+- [KTPGrenades](https://github.com/afraznein/KTPGrenades) - Per-class grenade loadout and grenade damage plugins
