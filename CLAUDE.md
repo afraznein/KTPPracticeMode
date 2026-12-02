@@ -14,12 +14,15 @@ wsl bash -c "cd '/mnt/n/Nein_/KTP Git Projects/KTPPracticeMode' && bash compile.
 This will:
 1. Compile `KTPPracticeMode.sma` using KTPAMXX compiler
 2. Output to `compiled/KTPPracticeMode.amxx`
-3. Auto-stage to `N:\Nein_\KTP Git Projects\KTP DoD Server\serverfiles\dod\addons\ktpamx\plugins\`
+3. Auto-stage to `N:\Nein_\KTP Git Projects\KTP DoD Server\serverfiles\dod\addons\ktpamx\plugins\` (set `KTP_NO_STAGE=1` to skip; `KTP_STAGING_DIR` overrides the path)
+
+`KTP_TEST_MODE=1` builds the test-mode variant into `compiled/test/` for Tier 2 only; never stage it to the fleet.
 
 ## Project Structure
 - `KTPPracticeMode.sma` - Main plugin source
 - `compile.sh` - WSL compile script
-- `compiled/` - Compiled .amxx output
+- `compiled/` - Compiled .amxx output (gitignored)
+- `tests/` - pytest guard for `compile.sh`'s temp build dir
 
 ## Commands
 | Command | Description |
@@ -65,11 +68,11 @@ Without KTPMatchHandler loaded, detection is off and practice mode is always all
 
 ## Server Deployment
 
-Deploy compiled plugin to production servers using Python/Paramiko.
-
-**Remote Path:** `~/dod-{port}/serverfiles/dod/addons/ktpamx/plugins/KTPPracticeMode.amxx`
-
-See `N:\Nein_\KTP Git Projects\CLAUDE.md` for paramiko SSH documentation.
+A new build is staged as `KTPPracticeMode.amxx.new` in each instance's plugins dir
+(`~/dod-{port}/serverfiles/dod/addons/ktpamx/plugins/`) and swaps in at the nightly restart —
+the only activation path; extension mode never reloads plugins on map change. Stage a wave with
+`KTPInfrastructure/scripts/stage-wave.py`, never by writing the `.amxx` directly. Live build
+md5s are recorded outside this repo, not here.
 
 ## Key Files to Update on Version Bump
 1. `KTPPracticeMode.sma` - `#define PLUGIN_VERSION` (and the in-file header changelog)
