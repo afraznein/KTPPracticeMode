@@ -1,6 +1,6 @@
 # KTP Practice Mode
 
-**Version 1.4.10** - Practice mode plugin for Day of Defeat servers
+**Version 1.4.11** - Practice mode plugin for Day of Defeat servers
 
 An AMX Mod X plugin that provides a practice mode with infinite grenades, extended timelimit, noclip, and automatic cleanup when the server empties or a match starts.
 
@@ -140,8 +140,15 @@ fleet-wide `amx_ktp_versions` rcon (ADMIN_RCON) via the shared
 - Automatic: When server empties (checked every 5 seconds)
 - Automatic: When a match starts (pre-start phase detected)
 - On map change: Cleans up and announces on new map
-- Restores original `mp_timelimit` (saved as a float, so 22.5 comes back as 22.5) and sets `sv_cheats 0`
-- Resets hostname and disables noclip for all players
+- Sets `sv_cheats 0` and disables noclip for all players, on every exit
+- `.endpractice` and the empty-server exit restore the original `mp_timelimit` (saved as a float, so 22.5 comes back as 22.5) and reset the hostname. If the map has already run longer than that limit, restoring it would end the map at once, so the limit is raised to the map's age plus `ktp_prac_exit_grace` minutes (default 5), rounded up to a whole minute. A saved `mp_timelimit 0` (no limit) is restored as 0. The next map load re-runs the server config, so the raised value does not carry over.
+- The match-start exit touches neither `mp_timelimit` nor the hostname (1.4.11+). KTPMatchHandler has already set its ` - KTP - PENDING` style hostname, and at go-live it runs the map config, which sets the match's `mp_timelimit` (20, or the 12man/scrim/draft/OT value) before restarting the round. Until go-live the practice value of 99 stays, so the map cannot end during pre-start or ready-up. If the match is cancelled before go-live, 99 stays until the next map load.
+
+### CVARs
+
+| CVAR | Default | Description |
+|------|---------|-------------|
+| `ktp_prac_exit_grace` | 5 | Minutes the map keeps after `.endpractice` or the empty-server exit when the saved `mp_timelimit` is already shorter than the map's age plus this. Read at exit time. Negative values count as 0 (the map then ends right away). |
 
 ---
 
