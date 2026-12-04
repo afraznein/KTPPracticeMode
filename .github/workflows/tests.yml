@@ -1,0 +1,42 @@
+# KTP Tier 1 -- pytest suite for KTPPracticeMode
+#
+# Runs tests/: the compile.sh temp-dir guard (fakes the compiler, needs no
+# KTPAMXX) and the exit-path source contract.
+
+name: tests
+
+on:
+  # No `paths-ignore` filter, matching smoke.yml: if this check is ever made
+  # required, a filtered workflow would leave docs-only PRs unmergeable.
+  push:
+    branches: [main]
+  pull_request: {}
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Install pytest
+        run: pip install --quiet pytest
+
+      - name: Run tests
+        run: pytest tests/ -v

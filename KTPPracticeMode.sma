@@ -1,9 +1,9 @@
-/* KTP Practice Mode v1.4.10
+/* KTP Practice Mode v1.4.11
  * Server practice mode with infinite grenades, extended timelimit, and noclip
  *
  * AUTHOR: Nein_
- * VERSION: 1.4.10
- * DATE: 2026-12-02
+ * VERSION: 1.4.11
+ * DATE: 2026-12-03
  *
  * ========== FEATURES ==========
  * - Infinite grenades (refill on explosion)
@@ -29,7 +29,21 @@
  * - KTPMatchHandler (optional) - match detection; without it the plugin loads
  *   fine and treats "match active" as false (standalone practice server)
  *
+ * ========== CVARS ==========
+ * - ktp_prac_exit_grace (default 5) - minutes the map keeps after practice
+ *   ends, when the saved mp_timelimit is already shorter than the map's age
+ *
  * ========== CHANGELOG ==========
+ *
+ * v1.4.11 (2026-12-03) - Practice exit no longer ends the map or wipes a match hostname
+ *     * FIXED: restoring the saved mp_timelimit on a map older than it rotated
+ *       the map at once. A non-match exit now restores
+ *       max(saved, map age + ktp_prac_exit_grace); a saved 0 stays 0.
+ *     * FIXED: the match-start auto-exit restored mp_timelimit and rewrote the
+ *       hostname, wiping KTPMatchHandler's " - KTP - PENDING". That exit now
+ *       leaves both to KTPMatchHandler, whose go-live map config sets the limit.
+ *       If that match ends without ever going live (no ktp_match_start), the
+ *       same max(saved, map age + grace) restore runs then.
  *
  * v1.4.10 (2026-12-02) - Own-team refill, float timelimit, hostname via cvar
  *     * FIXED: the refill gave back the thrown projectile's type, so throwing
@@ -197,7 +211,7 @@ native ktp_is_match_active();
 // must state one, or it inherits whatever the last author assumed.
 enum PracExitReason { PRAC_EXIT_COMMAND, PRAC_EXIT_EMPTY, PRAC_EXIT_MATCH };
 
-#define PLUGIN_VERSION "1.4.10"
+#define PLUGIN_VERSION "1.4.11"
 #define PLUGIN_AUTHOR  "Nein_"
 
 // Practice mode state
@@ -205,6 +219,9 @@ new bool:g_bPracticeMode = false;
 new bool:g_bMatchHandlerPresent = true;  // false = ktp_is_match_active unresolved at load
 new g_szBaseHostname[128];
 new Float:g_fPreviousTimelimit = -1.0;  // negative = never saved; 0 is a legitimate saved value (no timelimit)
+new g_pCvarExitGrace;
+// Practice exited for a match that has not gone live yet; the timelimit is still 99.
+new bool:g_bAwaitingMatchLive = false;
 
 // Noclip tracking
 new bool:g_bPlayerNoclip[33];
@@ -223,6 +240,10 @@ new bool:g_bPlayerNoclip[33];
 
 // One-shot that stops the player-check task shortly after practice exit
 #define TASK_STOP_PLAYER_CHECK 5000
+
+// One-shot, re-armed while the handed-off match is still pending
+#define TASK_WATCH_HANDOFF 6000
+#define HANDOFF_CHECK_INTERVAL 5.0
 
 
 // HUD sync object
@@ -251,6 +272,19 @@ is_match_active() {
     return g_bMatchHandlerPresent ? ktp_is_match_active() : 0;
 }
 
+// A limit below the map's age ends the map the moment it is set. 0 means no
+// timelimit, so it has nothing to overrun and is returned as is.
+Float:exit_timelimit(Float:saved, Float:mapAgeMin, Float:graceMin) {
+    if (saved <= 0.0)
+        return saved;
+    if (graceMin < 0.0)
+        graceMin = 0.0;
+    new Float:shortest = mapAgeMin + graceMin;
+    if (saved >= shortest)
+        return saved;
+    return float(floatround(shortest, floatround_ceil));
+}
+
 public plugin_init() {
     register_plugin(PLUGIN_NAME, PLUGIN_VERSION, PLUGIN_AUTHOR);
     KTP_RegisterVersion(PLUGIN_NAME, PLUGIN_VERSION);
@@ -258,6 +292,11 @@ public plugin_init() {
     if (!g_bMatchHandlerPresent) {
         log_amx("[KTPPracticeMode] KTPMatchHandler not loaded - match detection off, treating server as match-free");
     }
+
+    g_pCvarExitGrace = register_cvar("ktp_prac_exit_grace", "5");
+
+    // A map load re-runs the server config, which resets mp_timelimit.
+    g_bAwaitingMatchLive = false;
 
     // Create HUD sync object for practice mode indicator
     g_hudSync = CreateHudSyncObj();
@@ -292,6 +331,10 @@ public plugin_init() {
     // exercise the dod_grenade_explosion refill gates in isolation.
     register_concmd("amx_ktp_prac_test_enable", "cmd_test_prac_enable", ADMIN_RCON,
         "<0|1> — TEST-MODE ONLY: force the practice-mode flag");
+    register_concmd("amx_ktp_prac_test_exit_timelimit", "cmd_test_exit_timelimit", ADMIN_RCON,
+        "<saved> <map_age_min> <grace_min> — TEST-MODE ONLY: print the timelimit a non-match exit restores");
+    register_concmd("amx_ktp_prac_test_state", "cmd_test_state", ADMIN_RCON,
+        "— TEST-MODE ONLY: print practice, handoff and saved-timelimit state");
 #endif
 
     // Check if practice mode was active before map change
@@ -368,6 +411,31 @@ public cmd_test_prac_enable(id, level, cid) {
     log_amx("[KTPPracticeMode] TEST: practice-mode flag forced to %d", g_bPracticeMode);
     return PLUGIN_HANDLED;
 }
+
+public cmd_test_exit_timelimit(id, level, cid) {
+    if (!cmd_access(id, level, cid, 4))
+        return PLUGIN_HANDLED;
+
+    new buf[16];
+    read_argv(1, buf, charsmax(buf));
+    new Float:saved = str_to_float(buf);
+    read_argv(2, buf, charsmax(buf));
+    new Float:age = str_to_float(buf);
+    read_argv(3, buf, charsmax(buf));
+    new Float:grace = str_to_float(buf);
+
+    console_print(id, "[KTPPracticeMode] TEST exit_timelimit=%.2f", exit_timelimit(saved, age, grace));
+    return PLUGIN_HANDLED;
+}
+
+public cmd_test_state(id, level, cid) {
+    if (!cmd_access(id, level, cid, 1))
+        return PLUGIN_HANDLED;
+
+    console_print(id, "[KTPPracticeMode] TEST state practice=%d awaiting_match_live=%d saved_timelimit=%.2f",
+        g_bPracticeMode, g_bAwaitingMatchLive, g_fPreviousTimelimit);
+    return PLUGIN_HANDLED;
+}
 #endif
 
 // Forward: Grenade exploded - give the grenade weapon back if in practice mode
@@ -413,6 +481,13 @@ public cmd_practice(id) {
     if (g_bPracticeMode) {
         client_print(id, print_chat, "[KTP] Practice mode is already active. Use .endpractice to exit.");
         return PLUGIN_HANDLED;
+    }
+
+    // A cancelled handoff not yet noticed: restore first, or the 99 below is
+    // saved as the server's own limit.
+    if (g_bAwaitingMatchLive) {
+        remove_task(TASK_WATCH_HANDOFF);
+        finish_match_handoff("practice re-entered");
     }
 
     // Enter practice mode
@@ -575,10 +650,18 @@ exit_practice_mode(id, PracExitReason:reason) {
     // Clear HUD for all players
     ClearSyncHud(0, g_hudSync);
 
-    // Restore cvars (-1 sentinel = never saved; symmetric with the
-    // map-change exit path)
-    if (g_fPreviousTimelimit >= 0.0)
-        set_cvar_float("mp_timelimit", g_fPreviousTimelimit);
+    // A match start hands mp_timelimit to KTPMatchHandler: its go-live map config
+    // sets the real limit, and restoring here could end the map during pre-start.
+    // If the match never goes live, task_watch_handoff restores it instead.
+    if (reason == PRAC_EXIT_MATCH) {
+        if (g_fPreviousTimelimit >= 0.0) {
+            g_bAwaitingMatchLive = true;
+            remove_task(TASK_WATCH_HANDOFF);
+            set_task(HANDOFF_CHECK_INTERVAL, "task_watch_handoff", TASK_WATCH_HANDOFF);
+        }
+    } else {
+        restore_timelimit();
+    }
     set_cvar_num("sv_cheats", 0);
 
     // Reset noclip for every alive player, not just tracked ones — sv_cheats
@@ -593,8 +676,9 @@ exit_practice_mode(id, PracExitReason:reason) {
         g_bPlayerNoclip[i] = false;
     }
 
-    // Update hostname
-    update_hostname();
+    // KTPMatchHandler has already written its match suffix by the time we see the match.
+    if (reason != PRAC_EXIT_MATCH)
+        update_hostname();
 
     // Announce
     // Branch on the reason, not on id -- id only names the actor. Branching on
@@ -615,6 +699,50 @@ exit_practice_mode(id, PracExitReason:reason) {
         client_print(0, print_chat, "[KTP] Practice mode DISABLED (console)");
         log_amx("[KTPPracticeMode] Practice mode disabled (console)");
     }
+}
+
+restore_timelimit() {
+    if (g_fPreviousTimelimit < 0.0)
+        return;
+
+    new Float:restore = exit_timelimit(g_fPreviousTimelimit, get_gametime() / 60.0,
+        get_pcvar_float(g_pCvarExitGrace));
+    set_cvar_float("mp_timelimit", restore);
+    if (restore != g_fPreviousTimelimit) {
+        log_amx("[KTPPracticeMode] mp_timelimit %.2f would end the map inside ktp_prac_exit_grace; set to %.2f",
+            g_fPreviousTimelimit, restore);
+    }
+}
+
+// Callers outside task_watch_handoff remove that task themselves; it must not
+// remove itself from its own callback.
+finish_match_handoff(const why[]) {
+    g_bAwaitingMatchLive = false;
+    restore_timelimit();
+    log_amx("[KTPPracticeMode] Match from practice never went live (%s) - mp_timelimit restored", why);
+}
+
+// One-shot and re-armed rather than repeating, so it never removes itself.
+public task_watch_handoff() {
+    if (!g_bAwaitingMatchLive)
+        return;
+
+    if (is_match_active()) {
+        set_task(HANDOFF_CHECK_INTERVAL, "task_watch_handoff", TASK_WATCH_HANDOFF);
+        return;
+    }
+
+    finish_match_handoff("match ended before go-live");
+}
+
+// KTPMatchHandler fires this once a half goes live; its map config now owns mp_timelimit.
+public ktp_match_start(const matchId[], const map[], matchType, half) {
+    if (!g_bAwaitingMatchLive)
+        return;
+
+    g_bAwaitingMatchLive = false;
+    remove_task(TASK_WATCH_HANDOFF);
+    log_amx("[KTPPracticeMode] Match from practice went live - mp_timelimit left to KTPMatchHandler");
 }
 
 // Deferred stop for the player-check task (see exit_practice_mode).
