@@ -39,7 +39,7 @@ This will:
 - **Noclip**: `.noclip` command available to all players during practice
 - **HUD indicator**: Green "KTP PRACTICE MODE" text at top of screen
 - **Chat reminders**: Periodic command reminder every 3 minutes
-- **Auto-exit**: Exits when server empties OR when match starts. The match-start exit leaves `mp_timelimit` and the hostname to KTPMatchHandler; the other exits restore `mp_timelimit` as max(saved, map age + `ktp_prac_exit_grace`), so a long practice cannot end the map on exit
+- **Auto-exit**: Exits when server empties OR when match starts. The match-start exit leaves `mp_timelimit` and the hostname to KTPMatchHandler, unless that match ends without `ktp_match_start` firing, in which case practice restores the limit itself; the other exits restore `mp_timelimit` as max(saved, map age + `ktp_prac_exit_grace`), so a long practice cannot end the map on exit
 - **Dynamic hostname**: Appends " - PRACTICE" to server name
 - **Map change handling**: Properly cleans up and announces on new map
 

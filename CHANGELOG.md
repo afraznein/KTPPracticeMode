@@ -21,12 +21,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   write replaced KTPMatchHandler's ` - KTP - PENDING` suffix with the bare name
   until the match went live. That exit now leaves both alone: KTPMatchHandler has
   already written its hostname, and its go-live map config sets the match's
-  `mp_timelimit` before the restart round.
+  `mp_timelimit` before the restart round. If that match ends without going
+  live (no `ktp_match_start`, for example cancelled during pre-start or
+  ready-up), practice notices within 5 seconds and applies the same
+  `max(saved, map age + ktp_prac_exit_grace)` restore. Re-entering practice in
+  that window settles the restore first, so 99 is never saved as the
+  server's own limit.
 
 ### Added
 - `ktp_prac_exit_grace` cvar (minutes, default 5).
 - Test-mode build: `amx_ktp_prac_test_exit_timelimit <saved> <map_age_min>
-  <grace_min>` prints the value a non-match exit would restore.
+  <grace_min>` prints the value a non-match exit would restore, and
+  `amx_ktp_prac_test_state` prints the practice flag, whether a match handoff
+  is pending, and the saved timelimit.
 - `tests/source_contract/` pins the exit-path contract, and a `tests` workflow
   runs `pytest tests/` on every PR (the compile-script test ran nowhere before).
 

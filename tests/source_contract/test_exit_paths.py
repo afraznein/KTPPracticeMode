@@ -33,6 +33,11 @@ def _strip_comments(code: str) -> str:
 
 EXIT = _strip_comments(_function_body("exit_practice_mode(id, PracExitReason:reason)"))
 MAPCHANGE_INIT = _strip_comments(_function_body("public plugin_init()"))
+RESTORE = _strip_comments(_function_body("restore_timelimit() {"))
+FINISH = _strip_comments(_function_body("finish_match_handoff(const why[])"))
+WATCH = _strip_comments(_function_body("public task_watch_handoff()"))
+WENT_LIVE = _strip_comments(_function_body("public ktp_match_start(const matchId[], const map[], matchType, half)"))
+ENTER = _strip_comments(_function_body("public cmd_practice(id)"))
 
 
 def _guarded_block(body: str, needle: str) -> str:
@@ -43,18 +48,75 @@ def _guarded_block(body: str, needle: str) -> str:
     return body[guard:pos]
 
 
+def _match_branch_and_else(body: str) -> tuple[str, str]:
+    m = re.search(r"if \(reason == PRAC_EXIT_MATCH\) \{", body)
+    assert m, "exit_practice_mode must branch on PRAC_EXIT_MATCH for the timelimit"
+    depth, i = 0, m.end() - 1
+    while True:
+        if body[i] == "{":
+            depth += 1
+        elif body[i] == "}":
+            depth -= 1
+            if depth == 0:
+                break
+        i += 1
+    match_branch = body[m.end():i]
+    rest = body[i + 1:]
+    els = re.match(r"\s*else\s*\{(.*?)\}", rest, re.S)
+    assert els, "the non-match exits need an else branch"
+    return match_branch, els.group(1)
+
+
 def test_timelimit_write_is_skipped_on_match_exit():
-    assert EXIT.count('"mp_timelimit"') == 1
-    guard = _guarded_block(EXIT, 'set_cvar_float("mp_timelimit"')
-    assert "reason != PRAC_EXIT_MATCH" in guard, guard
-    assert "g_fPreviousTimelimit >= 0.0" in guard, guard
+    assert '"mp_timelimit"' not in EXIT, "exit_practice_mode must not write mp_timelimit itself"
+    match_branch, other = _match_branch_and_else(EXIT)
+    assert "restore_timelimit()" not in match_branch
+    assert "restore_timelimit()" in other
 
 
 def test_non_match_exit_restores_through_the_grace_rule():
     m = re.search(r"new Float:restore = exit_timelimit\(\s*g_fPreviousTimelimit,\s*get_gametime\(\)\s*/\s*60\.0,"
-                  r"\s*get_pcvar_float\(g_pCvarExitGrace\)\s*\)", EXIT)
-    assert m, "the exit must restore exit_timelimit(saved, map age in minutes, grace cvar)"
-    assert 'set_cvar_float("mp_timelimit", restore)' in EXIT
+                  r"\s*get_pcvar_float\(g_pCvarExitGrace\)\s*\)", RESTORE)
+    assert m, "the restore must use exit_timelimit(saved, map age in minutes, grace cvar)"
+    assert 'set_cvar_float("mp_timelimit", restore)' in RESTORE
+    assert re.search(r"if \(g_fPreviousTimelimit < 0\.0\)\s*return;", RESTORE)
+
+
+def test_match_exit_arms_the_handoff_watch():
+    match_branch, _ = _match_branch_and_else(EXIT)
+    assert "g_bAwaitingMatchLive = true" in match_branch
+    assert re.search(r'set_task\(HANDOFF_CHECK_INTERVAL, "task_watch_handoff", TASK_WATCH_HANDOFF\)', match_branch)
+    assert "g_fPreviousTimelimit >= 0.0" in match_branch
+
+
+def test_match_that_never_went_live_gets_the_same_restore():
+    # Still active: re-arm and wait. Gone without going live: restore.
+    active = WATCH.index("is_match_active()")
+    rearm = WATCH.index('set_task(HANDOFF_CHECK_INTERVAL, "task_watch_handoff"')
+    finish = WATCH.index("finish_match_handoff(")
+    assert active < rearm < finish
+    assert "remove_task" not in WATCH, "the one-shot must not remove itself from its own callback"
+    assert "remove_task" not in FINISH, "task_watch_handoff calls this; removal belongs to the other callers"
+    assert "g_bAwaitingMatchLive = false" in FINISH
+    assert "restore_timelimit()" in FINISH
+
+
+def test_going_live_hands_the_timelimit_to_matchhandler():
+    assert "g_bAwaitingMatchLive = false" in WENT_LIVE
+    assert "remove_task(TASK_WATCH_HANDOFF)" in WENT_LIVE
+    assert "restore_timelimit" not in WENT_LIVE
+    assert "mp_timelimit\"" not in WENT_LIVE
+
+
+def test_reentering_practice_settles_a_pending_handoff_before_saving():
+    settle = ENTER.index("finish_match_handoff(")
+    save = ENTER.index('g_fPreviousTimelimit = get_cvar_float("mp_timelimit")')
+    assert settle < save, "the pending restore must run before .practice saves the current (99) limit"
+    assert "remove_task(TASK_WATCH_HANDOFF)" in ENTER
+
+
+def test_map_load_clears_the_handoff():
+    assert "g_bAwaitingMatchLive = false" in MAPCHANGE_INIT
 
 
 def test_hostname_write_is_skipped_on_match_exit():
