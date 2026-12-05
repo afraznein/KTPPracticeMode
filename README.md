@@ -1,6 +1,6 @@
 # KTP Practice Mode
 
-**Version 1.4.12** - Practice mode plugin for Day of Defeat servers
+**Version 1.4.13** - Practice mode plugin for Day of Defeat servers
 
 An AMX Mod X plugin that provides a practice mode with infinite grenades, extended timelimit, noclip, and automatic cleanup when the server empties or a match starts.
 
@@ -26,11 +26,11 @@ An AMX Mod X plugin that provides a practice mode with infinite grenades, extend
 - **KTPAMXX 2.7.29+** with DODX module:
   - `dod_grenade_explosion` forward
   - `dodx_give_grenade()` native
-  - `dodx_set_grenade_ammo()` native
-  - `dodx_set_user_noclip()` native
+  - `dodx_set_grenade_ammo()` / `dodx_get_grenade_ammo()` natives
+  - `dodx_set_user_noclip()` / `dodx_get_user_movetype()` natives
   - `dod_get_user_class()` native
 
-  All five are hard-linked — only `ktp_is_match_active()` sits behind the native
+  All seven are hard-linked — only `ktp_is_match_active()` sits behind the native
   filter. A DODX build missing any of them is a load failure, not a degraded mode.
 
   2.7.4 was the previous floor: earlier builds miss the DODX fallback init for
@@ -121,6 +121,7 @@ fleet-wide `amx_ktp_versions` rcon (ADMIN_RCON) via the shared
 ### Infinite Grenades
 - Hooks the `dod_grenade_explosion` forward from DODX module
 - When a grenade explodes, gives the thrower their own team's grenade back via `dodx_give_grenade()` — the same team/class rule as `.grenade`, not the type of the projectile, so throwing back an enemy grenade refills your own (1.4.10+)
+- The count is only written when it is below one, so a player holding more keeps them (1.4.13+)
 - Works for all grenade types (hand, stick, Mills bomb)
 
 ### Grenade Spawn
