@@ -1,6 +1,6 @@
 # KTP Practice Mode
 
-**Version 1.4.11** - Practice mode plugin for Day of Defeat servers
+**Version 1.4.12** - Practice mode plugin for Day of Defeat servers
 
 An AMX Mod X plugin that provides a practice mode with infinite grenades, extended timelimit, noclip, and automatic cleanup when the server empties or a match starts.
 
@@ -141,7 +141,7 @@ fleet-wide `amx_ktp_versions` rcon (ADMIN_RCON) via the shared
 - Automatic: When a match starts (pre-start phase detected)
 - On map change: Cleans up and announces on new map
 - Sets `sv_cheats 0` and disables noclip for all players, on every exit
-- `.endpractice` and the empty-server exit restore the original `mp_timelimit` (saved as a float, so 22.5 comes back as 22.5) and reset the hostname. If the map has already run longer than that limit, restoring it would end the map at once, so the limit is raised to the map's age plus `ktp_prac_exit_grace` minutes (default 5), rounded up to a whole minute. A saved `mp_timelimit 0` (no limit) is restored as 0. The next map load re-runs the server config, so the raised value does not carry over.
+- `.endpractice` and the empty-server exit restore the original `mp_timelimit` (saved as a float, so 22.5 comes back as 22.5) and strip the ` - PRACTICE` suffix from the hostname; a hostname without it (a match started meanwhile) is left alone. The map-change cleanup does the same. If the map has already run longer than that limit, restoring it would end the map at once, so the limit is raised to the map's age plus `ktp_prac_exit_grace` minutes (default 5), rounded up to a whole minute. A saved `mp_timelimit 0` (no limit) is restored as 0. The next map load re-runs the server config, so the raised value does not carry over.
 - The match-start exit touches neither `mp_timelimit` nor the hostname (1.4.11+). KTPMatchHandler has already set its ` - KTP - PENDING` style hostname, and at go-live it runs the map config, which sets the match's `mp_timelimit` (20, or the 12man/scrim/draft/OT value) before restarting the round. Until go-live the practice value of 99 stays, so the map cannot end during pre-start or ready-up. Practice then watches the match every 5 seconds: if it ends without ever going live (cancelled or reset before go-live, so no `ktp_match_start`), practice applies the same restore as `.endpractice`, max(original, map age + `ktp_prac_exit_grace`). Once `ktp_match_start` fires, the timelimit belongs to KTPMatchHandler and practice stops watching. A map load clears the watch, because the server config resets the limit anyway.
 
 ### CVARs

@@ -6,6 +6,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.4.12] - 2026-12-05
+
+### Fixed
+- **Ending practice could wipe a match hostname.** `.endpractice`, the
+  empty-server exit and the map-change cleanup wrote the cached base name over
+  the hostname, whatever it was by then. A `.ktp` typed in the seconds before
+  `.endpractice` therefore lost KTPMatchHandler's ` - KTP - PENDING` suffix
+  until the match went live. These paths now strip ` - PRACTICE` only, and
+  leave a hostname that does not carry it alone.
+
+### Added
+- Test-mode build: `amx_ktp_prac_test_enter` runs the `.practice` path and
+  `amx_ktp_prac_test_exit [0|1|2]` runs `exit_practice_mode` with the command,
+  empty-server or match-start reason, so a Tier 2 run can check that
+  `hostname`, `mp_timelimit` and `sv_cheats` come back after a round trip.
+
 ## [1.4.11] - 2026-12-03
 
 ### Fixed

@@ -37,7 +37,10 @@ RESTORE = _strip_comments(_function_body("restore_timelimit() {"))
 FINISH = _strip_comments(_function_body("finish_match_handoff(const why[])"))
 WATCH = _strip_comments(_function_body("public task_watch_handoff()"))
 WENT_LIVE = _strip_comments(_function_body("public ktp_match_start(const matchId[], const map[], matchType, half)"))
-ENTER = _strip_comments(_function_body("public cmd_practice(id)"))
+ENTER = _strip_comments(_function_body("bool:enter_practice_mode(id)"))
+PRACTICE_CMD = _strip_comments(_function_body("public cmd_practice(id)"))
+REMOVE_SUFFIX = _strip_comments(_function_body("remove_practice_suffix() {"))
+MAPCHANGE_HOSTNAME = _strip_comments(_function_body("public task_restore_hostname_after_mapchange()"))
 
 
 def _guarded_block(body: str, needle: str) -> str:
@@ -120,9 +123,32 @@ def test_map_load_clears_the_handoff():
 
 
 def test_hostname_write_is_skipped_on_match_exit():
-    assert EXIT.count("update_hostname()") == 1
-    guard = _guarded_block(EXIT, "update_hostname()")
+    assert EXIT.count("remove_practice_suffix()") == 1
+    guard = _guarded_block(EXIT, "remove_practice_suffix()")
     assert "reason != PRAC_EXIT_MATCH" in guard, guard
+
+
+def test_exit_never_writes_the_cached_base_name():
+    # A match started since .practice may own the hostname; the cache would wipe its suffix.
+    assert "update_hostname()" not in EXIT
+    assert "g_szBaseHostname" not in EXIT
+    assert "set_cvar_string" not in EXIT
+
+
+def test_suffix_removal_leaves_a_foreign_hostname_alone():
+    body = REMOVE_SUFFIX
+    assert 'get_cvar_string("hostname"' in body
+    check = body.index('containi(hostname, " - PRACTICE")')
+    bail = re.search(r"if \(pos == -1\) \{[^}]*return;", body)
+    assert bail, "no early return when the practice suffix is absent"
+    write = body.index('set_cvar_string("hostname", hostname)')
+    assert check < bail.start() < write
+    assert "g_szBaseHostname" not in body
+
+
+def test_map_change_cleanup_removes_only_the_practice_suffix():
+    assert "remove_practice_suffix()" in MAPCHANGE_HOSTNAME
+    assert "set_cvar_string" not in MAPCHANGE_HOSTNAME
 
 
 def test_cheats_and_noclip_reset_on_every_exit():
@@ -149,6 +175,28 @@ def test_exit_timelimit_keeps_zero_and_takes_the_larger_value():
 def test_map_change_cleanup_still_restores_the_saved_value():
     # A new map is young, so the saved value cannot overrun it.
     assert 'set_cvar_float("mp_timelimit", g_fPreviousTimelimit)' in MAPCHANGE_INIT
+
+
+def test_practice_command_goes_through_the_shared_enter_path():
+    assert "enter_practice_mode(id)" in PRACTICE_CMD
+    assert "g_bPracticeMode = true" in ENTER
+
+
+def test_test_mode_enter_and_exit_run_the_real_paths():
+    enter = _strip_comments(_function_body("public cmd_test_enter(id, level, cid)"))
+    leave = _strip_comments(_function_body("public cmd_test_exit(id, level, cid)"))
+    assert "cmd_access(id, level, cid" in enter and "cmd_access(id, level, cid" in leave
+    assert "enter_practice_mode(id)" in enter
+    assert "exit_practice_mode(id, reason)" in leave
+    assert re.search(r"if \(!g_bPracticeMode\) \{[^}]*return PLUGIN_HANDLED;", leave), (
+        "exiting when not in practice would restore a timelimit that was never saved for this session")
+    for name in ("cmd_test_enter", "cmd_test_exit"):
+        m = re.search(rf"public {name}\(", SMA)
+        opening = SMA.rfind("#if defined KTP_TEST_MODE", 0, m.start())
+        closing = SMA.rfind("#endif", 0, m.start())
+        assert opening > closing, f"{name} must sit inside a KTP_TEST_MODE block"
+    reg = re.search(r"#if defined KTP_TEST_MODE(.*?)#endif", SMA[SMA.index("public plugin_init()"):], re.S).group(1)
+    assert "amx_ktp_prac_test_enter" in reg and "amx_ktp_prac_test_exit" in reg
 
 
 def test_test_mode_command_is_compiled_out_of_production():

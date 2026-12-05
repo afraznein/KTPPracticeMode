@@ -134,12 +134,12 @@ out to the scratch dir over running tools "in place".
    .sma, new `CHANGELOG.md` section, README header version.
 2. **Compile**: `wsl bash -c "cd '/mnt/n/Nein_/KTP Git Projects/KTPPracticeMode' && bash compile.sh"`
    (outputs `compiled/`, auto-stages to the KTP DoD Server test tree).
-3. **Test-mode build** for the Tier-2 grenade-refill contract tests:
-   `KTP_TEST_MODE=1 bash compile.sh` → `compiled/test/` (adds
-   `amx_ktp_prac_test_enable` — a test-build console command registered at
-   level `-1` with no `cmd_access` check, so any connected client can call it
-   in a test build; never stage one to production — plus gated entry
-   diagnostics; production
+3. **Test-mode build** for the Tier-2 contract tests:
+   `KTP_TEST_MODE=1 bash compile.sh` → `compiled/test/` (adds the
+   `amx_ktp_prac_test_*` rcon commands, all `ADMIN_RCON` behind `cmd_access`:
+   `_enable` forces the flag only, `_enter` / `_exit [reason]` run the real
+   enter and exit paths, `_state` and `_exit_timelimit` print state; plus
+   gated entry diagnostics. Never stage it to production; the production
    binary is byte-identical without the flag). This variant is dormant by
    design — it exists for the Tier-2 runner, not for fleet deploy.
 4. **Review**: `ktp-code-review` agent before any fleet stage.
