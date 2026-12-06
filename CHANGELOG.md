@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [Unreleased]
+
+### Changed
+- **A `KTP_TEST_MODE` build reports `1.4.13+test`.** It reported the same version as
+  production, so `amx_ktp_versions` could not tell a runner's test build from a fleet build.
+  The Tier 2 pin (KTPInfrastructure `test_practice_mode_grenade_refill.py`) already compares
+  the base version only. The production build is unchanged and still reports `1.4.13`.
+
 ## [1.4.13] - 2026-12-05
 
 ### Fixed

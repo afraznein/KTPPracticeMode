@@ -206,3 +206,11 @@ def test_test_mode_command_is_compiled_out_of_production():
         opening = SMA.rfind("#if defined KTP_TEST_MODE", 0, m.start())
         closing = SMA.rfind("#endif", 0, m.start())
         assert opening > closing, "cmd_test_exit_timelimit must sit inside a KTP_TEST_MODE block"
+
+
+def test_test_build_reports_a_marked_version():
+    m = re.search(r'#if defined KTP_TEST_MODE\n#define PLUGIN_VERSION "([^"]+)"\n#else\n'
+                  r'#define PLUGIN_VERSION "([^"]+)"\n#endif', SMA)
+    assert m, "PLUGIN_VERSION is not split on KTP_TEST_MODE"
+    assert m.group(1) == m.group(2) + "+test"
+    assert len(re.findall(r'^#define PLUGIN_VERSION ', SMA, re.M)) == 2

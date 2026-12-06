@@ -229,7 +229,12 @@ native ktp_is_match_active();
 // must state one, or it inherits whatever the last author assumed.
 enum PracExitReason { PRAC_EXIT_COMMAND, PRAC_EXIT_EMPTY, PRAC_EXIT_MATCH };
 
+// A test build says so in amx_ktp_versions; the Tier 2 pin compares the base only.
+#if defined KTP_TEST_MODE
+#define PLUGIN_VERSION "1.4.13+test"
+#else
 #define PLUGIN_VERSION "1.4.13"
+#endif
 #define PLUGIN_AUTHOR  "Nein_"
 
 #define PRAC_MOVETYPE_NOCLIP 8
