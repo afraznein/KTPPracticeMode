@@ -1,9 +1,9 @@
-/* KTP Practice Mode v1.4.11
+/* KTP Practice Mode v1.4.12
  * Server practice mode with infinite grenades, extended timelimit, and noclip
  *
  * AUTHOR: Nein_
- * VERSION: 1.4.11
- * DATE: 2026-12-03
+ * VERSION: 1.4.12
+ * DATE: 2026-12-05
  *
  * ========== FEATURES ==========
  * - Infinite grenades (refill on explosion)
@@ -34,6 +34,14 @@
  *   ends, when the saved mp_timelimit is already shorter than the map's age
  *
  * ========== CHANGELOG ==========
+ *
+ * v1.4.12 (2026-12-05) - Practice removes only its own hostname suffix
+ *     * FIXED: .endpractice, the empty-server exit and the map-change cleanup
+ *       wrote the cached base name over whatever the hostname was, so a match
+ *       suffix written in the meantime (" - KTP - PENDING") was wiped. They
+ *       now strip " - PRACTICE" and leave any other hostname alone.
+ *     * ADDED (test-mode build only): amx_ktp_prac_test_enter and
+ *       amx_ktp_prac_test_exit [reason] run the real enter and exit paths.
  *
  * v1.4.11 (2026-12-03) - Practice exit no longer ends the map or wipes a match hostname
  *     * FIXED: restoring the saved mp_timelimit on a map older than it rotated
@@ -211,7 +219,7 @@ native ktp_is_match_active();
 // must state one, or it inherits whatever the last author assumed.
 enum PracExitReason { PRAC_EXIT_COMMAND, PRAC_EXIT_EMPTY, PRAC_EXIT_MATCH };
 
-#define PLUGIN_VERSION "1.4.11"
+#define PLUGIN_VERSION "1.4.12"
 #define PLUGIN_AUTHOR  "Nein_"
 
 // Practice mode state
@@ -335,6 +343,10 @@ public plugin_init() {
         "<saved> <map_age_min> <grace_min> — TEST-MODE ONLY: print the timelimit a non-match exit restores");
     register_concmd("amx_ktp_prac_test_state", "cmd_test_state", ADMIN_RCON,
         "— TEST-MODE ONLY: print practice, handoff and saved-timelimit state");
+    register_concmd("amx_ktp_prac_test_enter", "cmd_test_enter", ADMIN_RCON,
+        "— TEST-MODE ONLY: enter practice through the .practice path");
+    register_concmd("amx_ktp_prac_test_exit", "cmd_test_exit", ADMIN_RCON,
+        "[0=command|1=empty|2=match] — TEST-MODE ONLY: exit practice through exit_practice_mode");
 #endif
 
     // Check if practice mode was active before map change
@@ -390,12 +402,9 @@ public task_refresh_hostname_after_config() {
 }
 
 public task_restore_hostname_after_mapchange() {
-    // Reuse the shared cache refresh (configs have run by the 1.5s delay),
-    // then push the cleaned name — this used to duplicate the read+strip.
+    // Configs have run by the 1.5s delay, so the cache refresh sees the new map's name.
     task_refresh_hostname_after_config();
-
-    set_cvar_string("hostname", g_szBaseHostname);
-    log_amx("[KTPPracticeMode] Hostname restored to: %s", g_szBaseHostname);
+    remove_practice_suffix();
 }
 
 #if defined KTP_TEST_MODE
@@ -436,6 +445,32 @@ public cmd_test_state(id, level, cid) {
         g_bPracticeMode, g_bAwaitingMatchLive, g_fPreviousTimelimit);
     return PLUGIN_HANDLED;
 }
+
+public cmd_test_enter(id, level, cid) {
+    if (!cmd_access(id, level, cid, 1))
+        return PLUGIN_HANDLED;
+
+    console_print(id, "[KTPPracticeMode] TEST enter entered=%d", enter_practice_mode(id));
+    return PLUGIN_HANDLED;
+}
+
+public cmd_test_exit(id, level, cid) {
+    if (!cmd_access(id, level, cid, 1))
+        return PLUGIN_HANDLED;
+
+    if (!g_bPracticeMode) {
+        console_print(id, "[KTPPracticeMode] TEST exit skipped=not_in_practice");
+        return PLUGIN_HANDLED;
+    }
+
+    new buf[4];
+    read_argv(1, buf, charsmax(buf));
+    new r = str_to_num(buf);
+    new PracExitReason:reason = (r == 2) ? PRAC_EXIT_MATCH : (r == 1) ? PRAC_EXIT_EMPTY : PRAC_EXIT_COMMAND;
+    exit_practice_mode(id, reason);
+    console_print(id, "[KTPPracticeMode] TEST exit reason=%d", _:reason);
+    return PLUGIN_HANDLED;
+}
 #endif
 
 // Forward: Grenade exploded - give the grenade weapon back if in practice mode
@@ -472,15 +507,28 @@ public dod_grenade_explosion(id, Float:pos[3], wpnid) {
 }
 
 public cmd_practice(id) {
+    enter_practice_mode(id);
+    return PLUGIN_HANDLED;
+}
+
+// id 0 is the server console (the test-mode command); replies go to its console.
+prac_reply(id, const msg[]) {
+    if (id)
+        client_print(id, print_chat, msg);
+    else
+        server_print(msg);
+}
+
+bool:enter_practice_mode(id) {
     // Check if match is active (prestart, pending, or live)
     if (is_match_active()) {
-        client_print(id, print_chat, "[KTP] Cannot enter practice mode - match in progress.");
-        return PLUGIN_HANDLED;
+        prac_reply(id, "[KTP] Cannot enter practice mode - match in progress.");
+        return false;
     }
 
     if (g_bPracticeMode) {
-        client_print(id, print_chat, "[KTP] Practice mode is already active. Use .endpractice to exit.");
-        return PLUGIN_HANDLED;
+        prac_reply(id, "[KTP] Practice mode is already active. Use .endpractice to exit.");
+        return false;
     }
 
     // A cancelled handoff not yet noticed: restore first, or the 99 below is
@@ -520,7 +568,10 @@ public cmd_practice(id) {
 
     // Announce
     new name[32];
-    get_user_name(id, name, charsmax(name));
+    if (id)
+        get_user_name(id, name, charsmax(name));
+    else
+        copy(name, charsmax(name), "console");
     client_print(0, print_chat, "[KTP] Practice mode ENABLED by %s", name);
     client_print(0, print_chat, "[KTP] Infinite grenades. Commands: .grenade, .noclip, .endpractice");
 
@@ -529,7 +580,7 @@ public cmd_practice(id) {
     // Show HUD immediately
     task_update_hud();
 
-    return PLUGIN_HANDLED;
+    return true;
 }
 
 public cmd_endpractice(id) {
@@ -678,7 +729,7 @@ exit_practice_mode(id, PracExitReason:reason) {
 
     // KTPMatchHandler has already written its match suffix by the time we see the match.
     if (reason != PRAC_EXIT_MATCH)
-        update_hostname();
+        remove_practice_suffix();
 
     // Announce
     // Branch on the reason, not on id -- id only names the actor. Branching on
@@ -818,6 +869,27 @@ update_hostname() {
 
     set_cvar_string("hostname", hostname);
     log_amx("[KTPPracticeMode] Hostname updated: %s", hostname);
+}
+
+// Strips only our own suffix: a match started since .practice owns the hostname now.
+remove_practice_suffix() {
+    new hostname[128];
+    get_cvar_string("hostname", hostname, charsmax(hostname));
+
+    new pos = containi(hostname, " - PRACTICE");
+    if (pos == -1) {
+        log_amx("[KTPPracticeMode] Hostname left as is (no practice suffix): %s", hostname);
+        return;
+    }
+
+    hostname[pos] = EOS;
+    new len = strlen(hostname);
+    while (len > 0 && hostname[len - 1] == ' ') {
+        hostname[--len] = EOS;
+    }
+
+    set_cvar_string("hostname", hostname);
+    log_amx("[KTPPracticeMode] Hostname restored to: %s", hostname);
 }
 
 // DoD has only teams 1/2; British play on the Allies side as classes 21-25.
