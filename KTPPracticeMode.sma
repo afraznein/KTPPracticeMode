@@ -1,8 +1,8 @@
-/* KTP Practice Mode v1.4.12
+/* KTP Practice Mode v1.4.13
  * Server practice mode with infinite grenades, extended timelimit, and noclip
  *
  * AUTHOR: Nein_
- * VERSION: 1.4.12
+ * VERSION: 1.4.13
  * DATE: 2026-12-05
  *
  * ========== FEATURES ==========
@@ -34,6 +34,16 @@
  *   ends, when the saved mp_timelimit is already shorter than the map's age
  *
  * ========== CHANGELOG ==========
+ *
+ * v1.4.13 (2026-12-05) - Grenade count, give result and noclip toggle
+ *     * FIXED: .grenade and the refill wrote the grenade count to exactly 1,
+ *       so a player holding more lost the extras. They now write only when
+ *       the count is below 1.
+ *     * FIXED: dodx_give_grenade -1 (pickup refused, empty slot) counted as
+ *       granted. Only 1 and 2 count now; -1 is logged by both paths.
+ *     * FIXED: .noclip toggled a tracked flag that a respawn or console
+ *       noclip does not change, so it could take two presses. It now reads
+ *       the player's movetype.
  *
  * v1.4.12 (2026-12-05) - Practice removes only its own hostname suffix
  *     * FIXED: .endpractice, the empty-server exit and the map-change cleanup
@@ -219,8 +229,10 @@ native ktp_is_match_active();
 // must state one, or it inherits whatever the last author assumed.
 enum PracExitReason { PRAC_EXIT_COMMAND, PRAC_EXIT_EMPTY, PRAC_EXIT_MATCH };
 
-#define PLUGIN_VERSION "1.4.12"
+#define PLUGIN_VERSION "1.4.13"
 #define PLUGIN_AUTHOR  "Nein_"
+
+#define PRAC_MOVETYPE_NOCLIP 8
 
 // Practice mode state
 new bool:g_bPracticeMode = false;
@@ -497,10 +509,10 @@ public dod_grenade_explosion(id, Float:pos[3], wpnid) {
     // follows on its own -- dodx_set_grenade_ammo writes m_rgAmmo alone, so the
     // DLL's SendAmmoUpdate emits AmmoX for the slot it actually wrote.
     new give_ret = dodx_give_grenade(id, refill);
-    new setammo_ret = dodx_set_grenade_ammo(id, refill, 1);
+    new setammo_ret = top_up_grenade(id, refill);
 
     // Log only when a refill step fails
-    if (!give_ret || !setammo_ret) {
+    if (!grenade_given(give_ret) || !setammo_ret) {
         log_amx("[KTPPracticeMode] refill FAILED: id=%d wpnid=%d refill=%d give=%d setammo=%d",
             id, wpnid, refill, give_ret, setammo_ret);
     }
@@ -604,8 +616,9 @@ public cmd_noclip(id) {
         return PLUGIN_HANDLED;
     }
 
-    // Toggle noclip
-    g_bPlayerNoclip[id] = !g_bPlayerNoclip[id];
+    // A respawn or console noclip changes movetype without touching the flag.
+    new movetype = dodx_get_user_movetype(id);
+    g_bPlayerNoclip[id] = (movetype == -1) ? !g_bPlayerNoclip[id] : (movetype != PRAC_MOVETYPE_NOCLIP);
 
     if (g_bPlayerNoclip[id]) {
         dodx_set_user_noclip(id, 1);
@@ -640,12 +653,9 @@ public cmd_grenade(id) {
     // grenade) then set ammo. The HUD follows on its own -- dodx_set_grenade_ammo
     // writes m_rgAmmo alone, so the DLL's SendAmmoUpdate emits for that slot.
     new give_ret = dodx_give_grenade(id, wpnid);
-    new setammo_ret = dodx_set_grenade_ammo(id, wpnid, 1);
+    new setammo_ret = top_up_grenade(id, wpnid);
 
-    // Only 0 is an unambiguous failure. give_ret -1 cannot be judged here: the
-    // native infers pickup from a solid-state change, so it cannot tell "already
-    // holds one" from "pickup refused". Raw returns go to the log either way.
-    new bool:granted = (give_ret != 0 && setammo_ret != 0);
+    new bool:granted = (grenade_given(give_ret) && setammo_ret != 0);
     client_print(id, print_chat, granted
         ? "[KTP] Grenade given."
         : "[KTP] Could not give grenade - reported to the server log.");
@@ -890,6 +900,19 @@ remove_practice_suffix() {
 
     set_cvar_string("hostname", hostname);
     log_amx("[KTPPracticeMode] Hostname restored to: %s", hostname);
+}
+
+// 2 = pickup refused but the slot already held one. -1 = refused with an empty slot.
+bool:grenade_given(give_ret) {
+    return give_ret == 1 || give_ret == 2;
+}
+
+// Writes only below one, so a player holding more keeps them. The count reads
+// -1 when unreadable, which is topped up like an empty slot.
+top_up_grenade(id, type) {
+    if (dodx_get_grenade_ammo(id, type) >= 1)
+        return 1;
+    return dodx_set_grenade_ammo(id, type, 1);
 }
 
 // DoD has only teams 1/2; British play on the Allies side as classes 21-25.

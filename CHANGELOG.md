@@ -6,6 +6,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.4.13] - 2026-12-05
+
+### Fixed
+- **`.grenade` and the refill cut a player's grenades down to one.** Both wrote
+  the count to exactly 1. They now read it first and write only when it is
+  below 1 (an unreadable count, `-1`, is topped up like an empty one).
+- **A refused pickup counted as a grenade given.** `dodx_give_grenade` returns
+  `-1` when the pickup is refused with an empty slot, which DODX has reported
+  as a real refusal since 2.7.29. `.grenade` printed "Grenade given." and the
+  refill logged nothing. Only `1` and `2` (already held one) count as given
+  now, so `.grenade` says it could not give one and the refill logs
+  `refill FAILED`.
+- **`.noclip` could need two presses.** The toggle trusted a flag that a round
+  restart respawn or a console `noclip` does not change. It now reads the
+  player's movetype, and falls back to the flag only if that read fails.
+
 ## [1.4.12] - 2026-12-05
 
 ### Fixed

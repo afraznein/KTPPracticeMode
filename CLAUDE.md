@@ -22,7 +22,7 @@ This will:
 - `KTPPracticeMode.sma` - Main plugin source
 - `compile.sh` - WSL compile script
 - `compiled/` - Compiled .amxx output (gitignored)
-- `tests/` - pytest: `compile_script/` guards `compile.sh`'s temp build dir; `source_contract/` pins the exit-path contract. Run by `.github/workflows/tests.yml`
+- `tests/` - pytest: `compile_script/` guards `compile.sh`'s temp build dir; `source_contract/` pins the exit-path and grenade/noclip contracts. Run by `.github/workflows/tests.yml`
 
 ## Commands
 | Command | Description |
@@ -54,8 +54,8 @@ This will:
   slot regardless. **Stage the module before this plugin.**
   - `dod_grenade_explosion` forward
   - `dodx_give_grenade()` native
-  - `dodx_set_grenade_ammo()` native
-  - `dodx_set_user_noclip()` native
+  - `dodx_set_grenade_ammo()` / `dodx_get_grenade_ammo()` natives
+  - `dodx_set_user_noclip()` / `dodx_get_user_movetype()` natives
   - `dod_get_user_class()` native
 - **KTPMatchHandler** (optional) - For `ktp_is_match_active()` native. Since
   1.4.6 a native filter makes this truly optional: without KTPMatchHandler the

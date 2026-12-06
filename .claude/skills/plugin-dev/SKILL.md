@@ -52,16 +52,15 @@ check them before deciding what happened (`.grenade` printed
 `"Grenade given."` unconditionally until 1.4.8, reporting a failed give as a
 success) — copy that pattern in any new code that calls these natives, and gate
 the player-visible message on the natives that actually decide the outcome.
-`dodx_give_grenade` can also return `-1`, and **its meaning is not settled.**
-This file used to call it a benign non-failure case; `CHANGELOG.md`'s 1.4.8 entry
-reaches the opposite conclusion from a corpus that turned out to belong to
-KTPGrenadeLoadout, where the call is gated such that its `-1`s are unambiguous
-failures. The shipped behaviour is deliberately narrower than either reading:
-judge the strict `0`/`1` returns and leave `-1` explicitly unjudged. Read that
-changelog entry before building any check on `-1` — the first attempt at a fix
-here was rejected in review for relying on the benign reading. Separately, 2.7.29 changed `dodx_get_grenade_ammo`'s failure return from
+`dodx_give_grenade` returns `1` (picked up), `2` (refused, but the slot
+already held that grenade: benign), `-1` (refused with an empty or unreadable
+slot: a real refusal) or `0` (failure). DODX settled that split in 2.7.29; before
+it, `-1` covered both refusals and could not be judged. Since 1.4.13 both paths
+count only `1` and `2` as granted (`grenade_given()`), and `-1` is logged.
+Separately, 2.7.29 changed `dodx_get_grenade_ammo`'s failure return from
 `0` to `-1`, so an `== 0` test on a *count* no longer catches an unreadable
-one.
+one: test `< 1`. The ammo write goes through `top_up_grenade()`, which writes
+only below one, so a player holding more keeps them.
 
 ## Hostname suffix list: shared state, not shared code
 `strip_hostname_suffixes()` here and `extract_base_hostname()` in
