@@ -1,9 +1,9 @@
-/* KTP Practice Mode v1.4.13
+/* KTP Practice Mode v1.4.14
  * Server practice mode with infinite grenades, extended timelimit, and noclip
  *
  * AUTHOR: Nein_
- * VERSION: 1.4.13
- * DATE: 2026-12-05
+ * VERSION: 1.4.14
+ * DATE: 2026-12-07
  *
  * ========== FEATURES ==========
  * - Infinite grenades (refill on explosion)
@@ -26,6 +26,8 @@
  *   own AmmoX, and this plugin no longer sends a replacement. Behaviour against
  *   an older module is UNDEFINED, not merely degraded — 2.7.27 also addresses
  *   m_rgAmmo one int low, so its ammo writes land on the wrong slot anyway.
+ *   Since 1.4.14 it also needs dodx_clear_user_cheat_flags (KTPAMXX 2.7.33
+ *   dodx); an older dodx fails to load this plugin.
  * - KTPMatchHandler (optional) - match detection; without it the plugin loads
  *   fine and treats "match active" as false (standalone practice server)
  *
@@ -34,6 +36,11 @@
  *   ends, when the saved mp_timelimit is already shorter than the map's age
  *
  * ========== CHANGELOG ==========
+ *
+ * v1.4.14 (2026-12-07) - Exit clears god mode and notarget
+ *     * FIXED: console god and notarget set during practice (sv_cheats 1)
+ *       survived .endpractice and the auto-exits, including into a match.
+ *       The exit sweep now clears both on every connected player.
  *
  * v1.4.13 (2026-12-05) - Grenade count, give result and noclip toggle
  *     * FIXED: .grenade and the refill wrote the grenade count to exactly 1,
@@ -231,9 +238,9 @@ enum PracExitReason { PRAC_EXIT_COMMAND, PRAC_EXIT_EMPTY, PRAC_EXIT_MATCH };
 
 // A test build says so in amx_ktp_versions; the Tier 2 pin compares the base only.
 #if defined KTP_TEST_MODE
-#define PLUGIN_VERSION "1.4.13+test"
+#define PLUGIN_VERSION "1.4.14+test"
 #else
-#define PLUGIN_VERSION "1.4.13"
+#define PLUGIN_VERSION "1.4.14"
 #endif
 #define PLUGIN_AUTHOR  "Nein_"
 
@@ -738,6 +745,10 @@ exit_practice_mode(id, PracExitReason:reason) {
     for (new i = 1; i <= get_maxplayers(); i++) {
         if (is_user_connected(i) && is_user_alive(i)) {
             dodx_set_user_noclip(i, 0);
+        }
+        // Turning sv_cheats off does not undo console god/notarget.
+        if (is_user_connected(i)) {
+            dodx_clear_user_cheat_flags(i);
         }
         g_bPlayerNoclip[i] = false;
     }

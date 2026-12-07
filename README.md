@@ -1,6 +1,6 @@
 # KTP Practice Mode
 
-**Version 1.4.13** - Practice mode plugin for Day of Defeat servers
+**Version 1.4.14** - Practice mode plugin for Day of Defeat servers
 
 An AMX Mod X plugin that provides a practice mode with infinite grenades, extended timelimit, noclip, and automatic cleanup when the server empties or a match starts.
 
@@ -28,9 +28,10 @@ An AMX Mod X plugin that provides a practice mode with infinite grenades, extend
   - `dodx_give_grenade()` native
   - `dodx_set_grenade_ammo()` / `dodx_get_grenade_ammo()` natives
   - `dodx_set_user_noclip()` / `dodx_get_user_movetype()` natives
+  - `dodx_clear_user_cheat_flags()` native (KTPAMXX 2.7.33 dodx, since 1.4.14)
   - `dod_get_user_class()` native
 
-  All seven are hard-linked — only `ktp_is_match_active()` sits behind the native
+  All eight are hard-linked — only `ktp_is_match_active()` sits behind the native
   filter. A DODX build missing any of them is a load failure, not a degraded mode.
 
   2.7.4 was the previous floor: earlier builds miss the DODX fallback init for
