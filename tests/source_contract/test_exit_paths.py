@@ -160,6 +160,17 @@ def test_cheats_and_noclip_reset_on_every_exit():
     assert "g_bPlayerNoclip[i] = false" in EXIT
 
 
+def test_exit_clears_god_and_notarget_for_every_connected_player():
+    loop = EXIT[EXIT.index("for (new i = 1; i <= get_maxplayers(); i++)"):]
+    loop = loop[:loop.index("g_bPlayerNoclip[i] = false")]
+    call = loop.index("dodx_clear_user_cheat_flags(i)")
+    guard = loop.rfind("if (", 0, call)
+    assert guard != -1
+    condition = loop[guard:loop.index("{", guard)]
+    assert "is_user_connected(i)" in condition
+    assert "is_user_alive" not in condition, "a dead player can hold god mode too"
+
+
 def test_grace_cvar_registered_with_five_minute_default():
     assert re.search(r'g_pCvarExitGrace\s*=\s*register_cvar\("ktp_prac_exit_grace",\s*"5"\)', SMA)
 

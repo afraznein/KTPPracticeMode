@@ -8,11 +8,26 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [1.4.14] - 2026-12-07
+
+### Fixed
+- **Ending practice left console `god` and `notarget` on.** Practice runs with
+  `sv_cheats 1`, and the engine checks `sv_cheats` only when either cheat is
+  switched on, so turning it off at exit did not undo them. Since the
+  match-start auto-exit goes through the same path, a player could carry god
+  mode into a match. The exit sweep now clears both on every connected player,
+  next to the noclip reset.
+
+### Requires
+- **DODX with `dodx_clear_user_cheat_flags` (KTPAMXX 2.7.33).** It is a hard
+  link, not behind the native filter: on an older dodx this plugin fails to
+  load. **Field the dodx module on every instance first.**
+
 ### Changed
-- **A `KTP_TEST_MODE` build reports `1.4.13+test`.** It reported the same version as
+- **A `KTP_TEST_MODE` build reports `<version>+test`.** It reported the same version as
   production, so `amx_ktp_versions` could not tell a runner's test build from a fleet build.
   The Tier 2 pin (KTPInfrastructure `test_practice_mode_grenade_refill.py`) already compares
-  the base version only. The production build is unchanged and still reports `1.4.13`.
+  the base version only.
 
 ## [1.4.13] - 2026-12-05
 

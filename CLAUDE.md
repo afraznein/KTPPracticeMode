@@ -56,6 +56,8 @@ This will:
   - `dodx_give_grenade()` native
   - `dodx_set_grenade_ammo()` / `dodx_get_grenade_ammo()` natives
   - `dodx_set_user_noclip()` / `dodx_get_user_movetype()` natives
+  - `dodx_clear_user_cheat_flags()` native (KTPAMXX 2.7.33 dodx; hard-linked
+    since 1.4.14, so an older dodx fails to load the plugin)
   - `dod_get_user_class()` native
 - **KTPMatchHandler** (optional) - For `ktp_is_match_active()` native. Since
   1.4.6 a native filter makes this truly optional: without KTPMatchHandler the
