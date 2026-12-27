@@ -227,6 +227,18 @@
 #include <dodconst>
 #include <ktp_version_reporter>
 
+// KTPMatchHandler's MATCH_TYPE_* values. Before the include: its forwards carry this tag,
+// so a handler here whose signature drifts fails the compile.
+enum MatchType {
+    MATCH_TYPE_COMPETITIVE = 0,
+    MATCH_TYPE_SCRIM = 1,
+    MATCH_TYPE_12MAN = 2,
+    MATCH_TYPE_DRAFT = 3,
+    MATCH_TYPE_KTP_OT = 4,
+    MATCH_TYPE_DRAFT_OT = 5
+};
+#include <ktp_matchhandler>
+
 // Native from KTPMatchHandler - returns 1 if match is live, pending, or in prestart.
 // Optional: the native filter below lets the plugin load without KTPMatchHandler.
 native ktp_is_match_active();
@@ -568,8 +580,7 @@ bool:enter_practice_mode(id) {
     // Set localinfo so we can detect practice mode across map changes
     set_localinfo("_ktp_prac", "1");
 
-    // Update hostname
-    update_hostname();
+    append_practice_suffix();
 
     // Save current timelimit
     g_fPreviousTimelimit = get_cvar_float("mp_timelimit");
@@ -813,7 +824,7 @@ public task_watch_handoff() {
 }
 
 // KTPMatchHandler fires this once a half goes live; its map config now owns mp_timelimit.
-public ktp_match_start(const matchId[], const map[], matchType, half) {
+public ktp_match_start(const matchId[], const map[], MatchType:matchType, half) {
     if (!g_bAwaitingMatchLive)
         return;
 
@@ -873,10 +884,9 @@ public client_disconnected(id) {
     g_bPlayerNoclip[id] = false;
 }
 
-// Update hostname with practice mode state (simple cvar change, no broadcast)
-// New connections see updated hostname immediately
-// Existing players see it on map change/reconnect
-update_hostname() {
+// Simple cvar change, no broadcast: new connections see the suffix at once,
+// existing players on map change/reconnect. remove_practice_suffix undoes it.
+append_practice_suffix() {
     // The base-hostname cache fills at plugin_cfg+1.0s — on a fresh server
     // boot a .practice inside that window would append " - PRACTICE" to an
     // empty base. Read fresh instead of trusting an unpopulated cache.
@@ -886,13 +896,7 @@ update_hostname() {
     }
 
     new hostname[128];
-
-    if (g_bPracticeMode) {
-        formatex(hostname, charsmax(hostname), "%s - PRACTICE", g_szBaseHostname);
-    } else {
-        copy(hostname, charsmax(hostname), g_szBaseHostname);
-    }
-
+    formatex(hostname, charsmax(hostname), "%s - PRACTICE", g_szBaseHostname);
     set_cvar_string("hostname", hostname);
     log_amx("[KTPPracticeMode] Hostname updated: %s", hostname);
 }

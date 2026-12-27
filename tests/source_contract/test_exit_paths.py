@@ -36,9 +36,10 @@ MAPCHANGE_INIT = _strip_comments(_function_body("public plugin_init()"))
 RESTORE = _strip_comments(_function_body("restore_timelimit() {"))
 FINISH = _strip_comments(_function_body("finish_match_handoff(const why[])"))
 WATCH = _strip_comments(_function_body("public task_watch_handoff()"))
-WENT_LIVE = _strip_comments(_function_body("public ktp_match_start(const matchId[], const map[], matchType, half)"))
+WENT_LIVE = _strip_comments(_function_body("public ktp_match_start(const matchId[], const map[], MatchType:matchType, half)"))
 ENTER = _strip_comments(_function_body("bool:enter_practice_mode(id)"))
 PRACTICE_CMD = _strip_comments(_function_body("public cmd_practice(id)"))
+APPEND_SUFFIX = _strip_comments(_function_body("append_practice_suffix() {"))
 REMOVE_SUFFIX = _strip_comments(_function_body("remove_practice_suffix() {"))
 MAPCHANGE_HOSTNAME = _strip_comments(_function_body("public task_restore_hostname_after_mapchange()"))
 
@@ -130,9 +131,18 @@ def test_hostname_write_is_skipped_on_match_exit():
 
 def test_exit_never_writes_the_cached_base_name():
     # A match started since .practice may own the hostname; the cache would wipe its suffix.
-    assert "update_hostname()" not in EXIT
+    assert "append_practice_suffix()" not in EXIT
     assert "g_szBaseHostname" not in EXIT
     assert "set_cvar_string" not in EXIT
+
+
+def test_only_entering_practice_appends_the_suffix():
+    code = _strip_comments(SMA)
+    assert code.count("append_practice_suffix()") == 2, "one definition and one call"
+    assert "append_practice_suffix()" in ENTER
+    writes = re.findall(r"formatex\(hostname, charsmax\(hostname\), ([^)]*)\)", APPEND_SUFFIX)
+    assert writes == ['"%s - PRACTICE", g_szBaseHostname']
+    assert "copy(hostname" not in APPEND_SUFFIX
 
 
 def test_suffix_removal_leaves_a_foreign_hostname_alone():

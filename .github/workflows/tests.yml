@@ -1,7 +1,8 @@
 # KTP Tier 1 -- pytest suite for KTPPracticeMode
 #
 # Runs tests/: the compile.sh temp-dir guard (fakes the compiler, needs no
-# KTPAMXX) and the exit-path source contract.
+# KTPAMXX) and the source contracts. Also compares the vendored KTPMatchHandler
+# header with upstream.
 
 name: tests
 
@@ -40,3 +41,14 @@ jobs:
 
       - name: Run tests
         run: pytest tests/ -v
+
+      - name: Header check self-test
+        run: python3 scripts/test_check_matchhandler_header.py -v
+
+      # The build uses the vendored header, so a forward changed upstream would keep CI green.
+      - name: Vendored ktp_matchhandler.inc matches KTPMatchHandler's
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 -o /tmp/upstream_ktp_matchhandler.inc \
+            https://raw.githubusercontent.com/afraznein/KTPMatchHandler/main/ktp_matchhandler.inc
+          python3 scripts/check_matchhandler_header.py include/ktp_matchhandler.inc /tmp/upstream_ktp_matchhandler.inc
