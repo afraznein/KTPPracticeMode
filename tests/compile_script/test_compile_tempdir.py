@@ -48,6 +48,7 @@ def _copy_repo(dst: Path, script: str, plugin: str) -> Path:
     dst.mkdir(parents=True)
     shutil.copy2(REPO_ROOT / script, dst / script)
     shutil.copy2(REPO_ROOT / f"{plugin}.sma", dst / f"{plugin}.sma")
+    shutil.copytree(REPO_ROOT / "include", dst / "include")
     return dst
 
 

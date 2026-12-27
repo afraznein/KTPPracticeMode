@@ -22,7 +22,9 @@ This will:
 - `KTPPracticeMode.sma` - Main plugin source
 - `compile.sh` - WSL compile script
 - `compiled/` - Compiled .amxx output (gitignored)
-- `tests/` - pytest: `compile_script/` guards `compile.sh`'s temp build dir; `source_contract/` pins the exit-path and grenade/noclip contracts. Run by `.github/workflows/tests.yml`
+- `include/ktp_matchhandler.inc` - Vendored forward signatures; `compile.sh` prefers a sibling `KTPMatchHandler` checkout (or `KTPMATCHHANDLER_ROOT`) and warns when the two differ; `tests.yml` fails on a non-comment difference from KTPMatchHandler's `main`
+- `scripts/check_matchhandler_header.py` - that comparison, with its self-test beside it
+- `tests/` - pytest: `compile_script/` guards `compile.sh`'s temp build dir; `source_contract/` pins the exit-path, grenade/noclip and match-forward contracts. Run by `.github/workflows/tests.yml`
 
 ## Commands
 | Command | Description |

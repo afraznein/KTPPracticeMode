@@ -12,6 +12,11 @@ compiled/
 .DS_Store
 Thumbs.db
 
+# Python test artifacts
+__pycache__/
+*.pyc
+.pytest_cache/
+
 # CLAUDE.md is intentionally published — keep it credential-free.
 # Anything sensitive belongs in the root CLAUDE.md, which is in no public repo.
 

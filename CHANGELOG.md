@@ -8,6 +8,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Changed
+- **`ktp_match_start` is checked against KTPMatchHandler's header at compile time.**
+  The plugin now includes a vendored `ktp_matchhandler.inc`, as KTPHLTVRecorder and
+  KTPScoreTracker do, and CI compares that copy with KTPMatchHandler's. A reordered,
+  inserted or removed parameter now fails the compile; before, it built and the
+  match hand-off could have stopped working with no error. No behaviour change.
+- `update_hostname()` is now `append_practice_suffix()`. Its other branch, which
+  wrote the base name back, could not run since 1.4.12 and is gone.
+
+### Removed
+- Compiled Python test files are no longer tracked, and `.gitignore` covers them.
+
 ## [1.4.14] - 2026-12-07
 
 ### Fixed
